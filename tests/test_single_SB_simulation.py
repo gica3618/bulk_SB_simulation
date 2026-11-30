@@ -341,7 +341,7 @@ class TestSingleSBSimulationAnalysis:
                     assert result_code in fake_analysis.analysis_result.inspection_reasons
                     assert fake_analysis.analysis_result.recommended_HA_limits is None
 
-    def test_do_not_fix_missing_calibrator_with_HA_limits(self):
+    def test_add_inspection_and_suggest_waiting_if_fail_at_allowed_HA(self):
         result_codes = ["success","success","missing calibrator"]
         HAs = [Angle(-2*u.hour),Angle(0*u.hour),Angle(2*u.hour)]
         #test both failure at allowed and at dis-allowed HA:
@@ -351,7 +351,7 @@ class TestSingleSBSimulationAnalysis:
                                  result_codes=result_codes,HAs=HAs,
                                  OT_allowed_HA=OT_allowed_HA)
             fake_analysis.analysis_result = AnalysisResult()
-            fake_analysis.do_not_fix_missing_calibrator_with_HA_limits()
+            fake_analysis.add_inspection_and_suggest_waiting_if_fail_at_allowed_HA()
             assert fake_analysis.analysis_result.inspection_reasons == set(["missing calibrator" ])
             if i == 0:
                 assert fake_analysis.analysis_result.recommended_state == "Waiting"

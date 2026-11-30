@@ -16,7 +16,7 @@ from batch_simulations.domain.calibrator import CALIBRATOR_TYPES
 def contains_ToO(table):
     return table.code.str.endswith('.T').any()
 
-def check_exceptions(exceptions):
+def check_calibrator_exceptions(exceptions):
     for exc in exceptions:
         if exc not in CALIBRATOR_TYPES:
             raise ValueError(f"invalid calibrator type '{exc}' given as exception")
@@ -24,7 +24,7 @@ def check_exceptions(exceptions):
 def contains_hardcoded_calibrator(table,exceptions=None):
     if exceptions is None:
         exceptions = []
-    check_exceptions(exceptions)
+    check_calibrator_exceptions(exceptions)
     to_check = [c for c in CALIBRATOR_TYPES if c not in exceptions]
     for cal_type in to_check:
         if table.hardcoded_calibrators.str.contains(cal_type,na=False).any():
@@ -59,11 +59,11 @@ class TableWriter:
                     # "DGC",
                     "HA_min",
                     "HA_max",
-                    "HA_min_DSA",
-                    "HA_max_DSA",
                     "HA_min_recommended",
                     "HA_max_recommended",
-                    "HA_is_restricted"]
+                    "HA_is_restricted",
+                    "HA_min_DSA",
+                    "HA_max_DSA",]
     column_order_lookup = {name:i for i,name in enumerate(column_order)}
 
     @staticmethod
@@ -106,7 +106,8 @@ class TableWriter:
     def sort_columns(self,columns):
         return sorted(columns, key=lambda x: self.column_order_lookup[x])
 
-    def write_table_to_disk(self,dataframe,filename,output_dir="."):
+    def write_table_to_disk(self,dataframe,filename,output_dir=".",
+                            rename_columns=None):
         filepath = Path(output_dir) / filename
         if filepath.exists():
             logging.info(f"{filepath} already exists, I will make a backup")
@@ -116,6 +117,8 @@ class TableWriter:
             logging.info(f"made a backup at {backup_filepath}")
         columns = self.sort_columns(dataframe.columns)
         out = dataframe[columns]
+        if rename_columns is not None:
+            out = out.rename(columns=rename_columns,errors="raise")
         if filepath.suffix == ".csv":
             out.to_csv(filepath,index=False)
         elif filepath.suffix == ".xlsx":

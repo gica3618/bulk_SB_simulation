@@ -90,43 +90,45 @@ class ProTrackStateChangeWriter:
     #             new_rows.append(row_dict)
     #     self.updated_master_table = pd.DataFrame(new_rows)
 
-    def get_ToO_selection(self):
-        return self.master_table.code.str.endswith('.T')
+    # def get_ToO_selection(self):
+    #     return self.master_table.code.str.endswith('.T')
 
-    def get_waiting_for_calibrator_selection(self):
+    def is_waiting_for_X(self,X):
         return ((self.master_table["sb_state"] == "Waiting")
-               & (self.master_table["sb_state_flag"] == "ForCalibrator"))
+               & (self.master_table["sb_state_flag"] == X))
 
-    def get_ready_selection(self):
+    def is_waiting_for_calibrator(self):
+        return self.is_waiting_for_X(X="ForCalibrator")
+
+    def is_waiting_for_trigger(self):
+        return self.is_waiting_for_X(X="ForTrigger")
+
+    def is_ready(self):
         return self.master_table["sb_state"] == "Ready"
 
-    # def get_no_hardcoded_selection(self):
-        #depending on how the master_table was read, empty string might
-        #be converted to NA (e.g. with read_csv), so need to cover that:
-        # return ((self.master_table["hardcoded_calibrators"] == "")
-        #        |(self.master_table["hardcoded_calibrators"].isna()))
-
     def get_selection_for_setting_to_Ready(self):
-        is_waitingforcalibrator = self.get_waiting_for_calibrator_selection()
-        selection = (is_waitingforcalibrator
-                    & (self.master_table["recommended_state"] == "Ready"))
-        if contains_hardcoded_calibrator(table=self.master_table[selection]):
+        ready_recommended = self.master_table["recommended_state"] == "Ready"
+        selection = self.is_waiting_for_calibrator() & ready_recommended
+        if contains_hardcoded_calibrator(table=self.master_table[selection],
+                                         exceptions=["Polarization"]):
             raise RuntimeError("SBs with hardcoded calibrators "
                                +"should not be put to Ready")
         if contains_ToO(table=self.master_table[selection]):
             raise RuntimeError("ToOs should not be put to Ready")
         return selection
 
+    def ready_but_should_be_waiting(self):
+        waiting_recommended = self.master_table["recommended_state"] == "Waiting"
+        return self.is_ready() & waiting_recommended
+
+    def should_be_waitingforp2g(self):
+        eligible_for_waitingforp2g = (self.is_ready() | self.is_waiting_for_calibrator()
+                                      | self.is_waiting_for_trigger())
+        waitingforp2g_recommended = self.master_table["recommended_state"]=="WaitingForP2G"
+        return waitingforp2g_recommended & eligible_for_waitingforp2g
+
     def get_selection_for_setting_to_WaitingForP2G(self):
-        is_ready = self.get_ready_selection()
-        #careful, need to put parenthesis:
-        ready_but_should_be_waiting = (is_ready
-                           & (self.master_table["recommended_state"]=="Waiting"))
-        is_waitingforcalibrator = self.get_waiting_for_calibrator_selection()
-        eligible_for_waitingforp2g = is_ready | is_waitingforcalibrator
-        should_be_waitingforp2g = ((self.master_table["recommended_state"]=="WaitingForP2G")
-                                 & eligible_for_waitingforp2g)
-        return ready_but_should_be_waiting | should_be_waitingforp2g
+        return self.ready_but_should_be_waiting() | self.should_be_waitingforp2g()
 
     def get_table_base(self,state_change):
         return f"set_to_{state_change['targetState']+state_change['targetSubstate']}_{self.campaign_name}"

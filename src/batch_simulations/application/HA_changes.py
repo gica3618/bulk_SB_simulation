@@ -88,6 +88,10 @@ class HAChangeWriter:
         tree.write(filepath, encoding="UTF-8", xml_declaration=True)
 
     def write_human_readable_table(self,selection,output_dir):
+        rename_columns = {}
+        for lim in ("min","max"):
+            rename_columns[f"HA_{lim}"] = f"HA_{lim}_old"
+            rename_columns[f"HA_{lim}_recommended"] = f"HA_{lim}_new"
         human_readable = self.master_table[selection]
         writer = TableWriter()
         filename = self.get_output_base() + ".csv"

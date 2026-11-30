@@ -50,7 +50,8 @@ class SingleSBSimulation:
 
     def build_sb(self):
         self.download_xml()
-        sb = BuildSBFromXML.build(self.xml_filepath)
+        sb = BuildSBFromXML.build(xml_filepath=self.xml_filepath,
+                                  project_code=self.project_code)
         return sb
 
     @staticmethod
@@ -245,25 +246,25 @@ class SingleSBSimulationAnalysis:
         else:
             self.analyse_missing_calibrator_no_hardcoded()
 
-    def do_not_fix_missing_calibrator_with_HA_limits(self):
+    def add_inspection_and_suggest_waiting_if_fail_at_allowed_HA(self):
         self.analysis_result.inspection_reasons.add("missing calibrator")
         if self.missing_calibrator_at_allowed_HA():
             self.analysis_result.suggest_state("Waiting")
 
     def analyse_missing_calibrator_hardcoded(self):
         #this applies to both regular and ToO
-        self.do_not_fix_missing_calibrator_with_HA_limits()
+        self.add_inspection_and_suggest_waiting_if_fail_at_allowed_HA()
 
     def analyse_missing_calibrator_no_hardcoded(self):
         if self.sb.is_ToO():
             #for ToO, often the coordinates are not determined yet,
             #so simulation results are unreliable
-            self.do_not_fix_missing_calibrator_with_HA_limits()
+            self.add_inspection_and_suggest_waiting_if_fail_at_allowed_HA()
         else:
             recommended_HA_limits = self.get_recommended_HA_limits()
             if recommended_HA_limits is None:
                 #cannot fix by changing HA limits
-                self.do_not_fix_missing_calibrator_with_HA_limits()
+                self.add_inspection_and_suggest_waiting_if_fail_at_allowed_HA()
             else:
                 self.analysis_result.recommended_HA_limits = recommended_HA_limits
                 self.analysis_result.suggest_state("Ready")

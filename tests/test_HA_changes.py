@@ -81,6 +81,11 @@ test_cases = [#general case
                         "recommended_state":"Ready","sb_state":"Waiting",
                         "sb_state_flag":"ForTrigger"},
                "should_be_selected":False}]
+
+for test_case in test_cases:
+    test_case["data"]["hardcoded_calibrators"] = pd.NA
+    test_case["data"]["code"] = "2024.1.00002.S"
+
 master_table = pd.DataFrame([c["data"] for c in test_cases])
 project_uid = "projectuid"
 master_table["project_uid"] = project_uid
@@ -101,6 +106,22 @@ def test_HA_equal():
 def test_get_selection_for_HA_updates():
     selection = writer.get_selection_for_HA_updates()
     assert list(selection) == expected_selection
+
+def test_get_selection_for_HA_updates_invalid():
+    test_data = [{"HA_min":-12, "HA_max":2.25,
+                  "HA_min_recommended":-2,"HA_max_recommended":2.25,
+                  "recommended_state":"Ready","sb_state":"Waiting",
+                  "sb_state_flag":"ForCalibrator",
+                  "hardcoded_calibrators":"Bandpass (J1475-9635)",
+                  "code":"2024.1.00002.S"}]
+    test_data.append(test_data[0].copy())
+    test_data[1]["hardcoded_calibrators"] = pd.NA
+    test_data[1]["code"] = "2024.1.00002.T"
+    for data in test_data:
+        master_table = pd.DataFrame([data])
+        writer = HAChangeWriter(campaign_name=campaign_name,master_table=master_table)
+        with pytest.raises(RuntimeError):
+            writer.get_selection_for_HA_updates()
 
 def get_unique(element,key):
     out = element.findall(key)
