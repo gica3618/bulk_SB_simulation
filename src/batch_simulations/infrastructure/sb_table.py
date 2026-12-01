@@ -21,6 +21,7 @@ class SBTable:
         self.input_filepaths = input_filepaths
         self.project_uid_lookup_filepath = project_uid_lookup_filepath
         self.array_config_12m = array_config_12m
+        #self.exception_list_filepath = exception_list_filepath
         self.SB_filter = SB_filter
         self.read_input()
         self.read_project_uid_lookup()
@@ -52,13 +53,12 @@ class SBTable:
             input_data_sets.append(self.read_12m_input())
         if self.input_filepaths["7m"] is not None:
             input_data_sets.append(self.read_7m_input())
-        data = pd.concat(input_data_sets,ignore_index=True)
-        logging.info(f"in total, {len(data)} input SBs")
+        self.data = pd.concat(input_data_sets,ignore_index=True)
+        logging.info(f"in total, {len(self.data)} input SBs")
         if self.SB_filter is not None:
-            data = data[data.apply(self.SB_filter, axis=1)]
-            logging.info("after filtering with user-provided filter,"
-                         +f" {len(data)} input SBs left")
-        self.data = data
+            self.apply_SB_filter()
+        # if self.exception_list_filepath is not None:
+        #     self.apply_exception_list()
 
     def read_12m_input(self):
         filepath = self.input_filepaths["12m"]
@@ -89,6 +89,18 @@ class SBTable:
         data.rename(mapper=column_rename_mapper,inplace=True,axis="columns")
         data = data[self.input_columns]
         return data
+
+    def apply_SB_filter(self):
+        self.data = self.data[self.data.apply(self.SB_filter, axis=1)]
+        logging.info("after filtering with user-provided filter,"
+                     +f" {len(self.data)} input SBs left")
+
+    # def apply_exception_list(self):
+    #     with open(self.exception_list_filepath) as f:
+    #         columns = f.readline().lstrip("#").strip().split(",")
+    #     exceptions = pd.read_csv(self.exception_list_filepath, comment="#",
+    #                              names=columns, skiprows=1)
+    #     self.data = self.data[~self.data.code.isin(exceptions["to_exclude"])]
 
     def read_project_uid_lookup(self):
         self.project_uid_lookup = pd.read_csv(self.project_uid_lookup_filepath)

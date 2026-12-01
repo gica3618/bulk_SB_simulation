@@ -210,6 +210,8 @@ def test_write_human_readable_table():
         written_table = pd.read_csv(filepath)
         written_table = written_table.replace({pd.NA: float("nan")}).reset_index(drop=True)
         expected_table = master_table[expected_selection].replace({pd.NA: float("nan")}).reset_index(drop=True)
+        expected_table = expected_table.rename(
+                            columns=HAChangeWriter.human_readable_rename_columns)
         pd.testing.assert_frame_equal(
             written_table,
             expected_table,

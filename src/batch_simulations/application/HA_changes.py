@@ -17,6 +17,11 @@ from batch_simulations.infrastructure.table_utils import\
 
 class HAChangeWriter:
 
+    human_readable_rename_columns = {}
+    for lim in ("min","max"):
+        human_readable_rename_columns[f"HA_{lim}"] = f"HA_{lim}_old"
+        human_readable_rename_columns[f"HA_{lim}_recommended"] = f"HA_{lim}_new"
+
     def __init__(self,campaign_name,master_table):
         self.campaign_name = campaign_name
         self.master_table = master_table
@@ -34,7 +39,8 @@ class HAChangeWriter:
         needs_HA_lim_update = {}
         for lim in ("min","max"):
             #pd.NA cannot be compared in boolean way, so have to convert:
-            HA_lim_recommended = table[f"HA_{lim}_recommended"].to_numpy(dtype=float, na_value=np.nan)
+            HA_lim_recommended = table[f"HA_{lim}_recommended"].to_numpy(
+                                                  dtype=float, na_value=np.nan)
             HA_lim = table[f"HA_{lim}"].to_numpy(dtype=float, na_value=np.nan)
             is_equal = self.HA_equal(HA_lim, HA_lim_recommended)
             is_different = np.logical_not(is_equal)
@@ -88,15 +94,12 @@ class HAChangeWriter:
         tree.write(filepath, encoding="UTF-8", xml_declaration=True)
 
     def write_human_readable_table(self,selection,output_dir):
-        rename_columns = {}
-        for lim in ("min","max"):
-            rename_columns[f"HA_{lim}"] = f"HA_{lim}_old"
-            rename_columns[f"HA_{lim}_recommended"] = f"HA_{lim}_new"
         human_readable = self.master_table[selection]
         writer = TableWriter()
         filename = self.get_output_base() + ".csv"
         writer.write_table_to_disk(dataframe=human_readable,filename=filename,
-                                   output_dir=output_dir)
+                                   output_dir=output_dir,
+                                   rename_columns=self.human_readable_rename_columns)
 
     def write_HA_update_outputs(self,output_dir="."):
         logging.info("going to write HA change tables")
