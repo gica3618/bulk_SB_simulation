@@ -384,7 +384,7 @@ class TestSingleSBSimulationAnalysis:
             else:
                 assert not is_there
 
-    def test_add_inspection_and_suggest_waiting_if_fail_at_allowed_HA(self):
+    def test_add_inspection_and_suggest_X_if_fail_at_allowed_HA(self):
         result_codes = ["success","success","missing calibrator"]
         HAs = [Angle(-2*u.hour),Angle(0*u.hour),Angle(2*u.hour)]
         #test both failure at allowed and at dis-allowed HA:
@@ -394,10 +394,11 @@ class TestSingleSBSimulationAnalysis:
                                  result_codes=result_codes,HAs=HAs,
                                  OT_allowed_HA=OT_allowed_HA)
             fake_analysis.analysis_result = AnalysisResult()
-            fake_analysis.add_inspection_and_suggest_waiting_if_fail_at_allowed_HA()
+            suggestion = "Waiting"
+            fake_analysis.add_inspection_and_suggest_X_if_fail_at_allowed_HA(X=suggestion)
             assert fake_analysis.analysis_result.inspection_reasons == set(["missing calibrator" ])
             if i == 0:
-                assert fake_analysis.analysis_result.recommended_state == "Waiting"
+                assert fake_analysis.analysis_result.recommended_state == suggestion
             elif i == 1:
                 assert fake_analysis.analysis_result.recommended_state is None
 
@@ -422,7 +423,10 @@ class TestSingleSBSimulationAnalysis:
                                  hardcoded=True,is_ToO=is_ToO,
                                  OT_allowed_HA={"min":Angle(-1*u.hour),"max":Angle(1*u.hour)})
             fake_analysis.analyse()
-            assert fake_analysis.analysis_result.recommended_state == "Waiting"
+            if is_ToO:
+                assert fake_analysis.analysis_result.recommended_state == "Waiting"
+            else:
+                assert fake_analysis.analysis_result.recommended_state == "WaitingForP2G"
             assert fake_analysis.analysis_result.recommended_HA_limits is None
             assert fake_analysis.analysis_result.inspection_reasons == set(["missing calibrator"])
 
@@ -461,7 +465,10 @@ class TestSingleSBSimulationAnalysis:
                                      result_codes=["missing calibrator"]*3,is_ToO=is_ToO,
                                      hardcoded=hardcoded,hardcoded_except_PolCal=False)
                 fake_analysis.analyse()
-                assert fake_analysis.analysis_result.recommended_state == "Waiting"
+                if is_ToO:
+                    assert fake_analysis.analysis_result.recommended_state == "Waiting"
+                else:
+                    assert fake_analysis.analysis_result.recommended_state == "WaitingForP2G"
                 assert fake_analysis.analysis_result.recommended_HA_limits is None
                 assert "missing calibrator" in fake_analysis.analysis_result.inspection_reasons
 
