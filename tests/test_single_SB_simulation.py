@@ -328,7 +328,8 @@ class TestSingleSBSimulationAnalysis:
     def test_analyse_regular_WaitingForP2G(self):
         for other_result_codes in [["success"]*2,["other"]*2,
                                    ["success","unobservable"]]:
-            for result_code in ("exceeds 2h limit","server error","other"):
+            for result_code in ("exceeds 2h limit","server error",
+                                "LO solution issue?","other"):
                 for hardcoded,hardcoded_except_PolCal,is_ToO in\
                        itertools.product([True,False],[True,False],[True,False]):
                     if not hardcoded and hardcoded_except_PolCal:
@@ -342,6 +343,19 @@ class TestSingleSBSimulationAnalysis:
                     assert fake_analysis.analysis_result.recommended_state == "WaitingForP2G"
                     assert result_code in fake_analysis.analysis_result.inspection_reasons
                     assert fake_analysis.analysis_result.recommended_HA_limits is None
+
+    def test_analyse_regular_IndexError(self):
+        result_codes = ["success","index error","success"]
+        for is_ToO in (True,False):
+            fake_analysis = self.generate_fake_analysis(
+                                 result_codes=result_codes,is_ToO=is_ToO)
+            fake_analysis.analyse()
+            assert "index error (ephemeris issue?)" in fake_analysis.analysis_result.inspection_reasons
+            assert fake_analysis.analysis_result.recommended_HA_limits is None
+            if not is_ToO:
+                assert fake_analysis.analysis_result.recommended_state == "WaitingForP2G"
+            else:
+                assert fake_analysis.analysis_result.recommended_state is None
 
     def test_add_inspection_reasons(self):
         HAs = [Angle(-2*u.hour),Angle(0*u.hour),Angle(2*u.hour)]

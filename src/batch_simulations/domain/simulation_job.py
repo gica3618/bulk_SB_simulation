@@ -28,4 +28,4 @@ class SimulationJob:
 
     def command(self):
         return ["simulateSB.py", str(self.xml_filepath), self.epoch(), "-C",
-                self.array_config]
+                self.array_config,"--loSolCheck"]

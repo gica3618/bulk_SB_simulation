@@ -222,9 +222,16 @@ class SingleSBSimulationAnalysis:
             self.analysis_result.suggest_state("Ready")
 
         #cases needing inspection / action from P2G
-        for fail_cat in ("exceeds 2h limit","server error","other"):
+        for fail_cat in ("exceeds 2h limit","server error","LO solution issue?",
+                         "other"):
             if fail_cat in fail_categories:
                 self.analysis_result.inspection_reasons.add(fail_cat)
+                self.analysis_result.suggest_state("WaitingForP2G")
+
+        #IndexError
+        if "index error" in fail_categories:
+            self.analysis_result.inspection_reasons.add("index error (ephemeris issue?)")
+            if not self.sb.is_ToO():
                 self.analysis_result.suggest_state("WaitingForP2G")
 
         #SBs with missing calibrator

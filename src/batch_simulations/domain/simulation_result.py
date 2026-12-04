@@ -18,20 +18,19 @@ class FailReason:
                   "exceeds 2h limit",
                   "unobservable",
                   "server error",
+                  "LO solution issue?",
+                  "index error",
                   "other")
 
     def __init__(self,error_message,error_summary,category):
         self.error_message = error_message
         self.error_summary = error_summary
         if not category in self.CATEGORIES:
-            raise ValueError("invalid category '{category}'")
+            raise ValueError(f"invalid category '{category}'")
         self.category = category
 
     @classmethod
     def from_error_message(cls,error_message):
-        #TODO need to take into account error messages like following as "unobservable":
-        #Exception: Target BandpassCalTarget on J2253+1608 at 478.382 GHz ref=topo is not observable, 
-        #and does not have a query to fallback on, so aborting execution
         prefix = "Exception: Although 1 source(s) requested, got only 0 for"
         if error_message.startswith(prefix):
             missing_cal = error_message.removeprefix(prefix).removesuffix("query.").strip()
@@ -83,6 +82,14 @@ class FailReason:
                    or ("socket.gaierror" in error_message):
             return cls(error_message=error_message,error_summary=error_message,
                        category="server error")
+
+        if error_message.startswith("alma.ControlExceptions.alma.ControlExceptions.IllegalParameterErrorEx"):
+            return cls(error_message=error_message,error_summary="LO solution issue?",
+                       category="LO solution issue?")
+
+        if error_message.startswith("IndexError: list index out of range"):
+            return cls(error_message=error_message,error_summary="IndexError",
+                       category="index error")
 
         return cls(error_message=error_message,error_summary=error_message,
                    category="other")

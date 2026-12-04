@@ -27,7 +27,7 @@ def contains_hardcoded_calibrator(table,exceptions=None):
     check_calibrator_exceptions(exceptions)
     to_check = [c for c in CALIBRATOR_TYPES if c not in exceptions]
     for cal_type in to_check:
-        if table.hardcoded_calibrators.str.contains(cal_type,na=False).any():
+        if table.hardcoded_calibrators.astype("string").str.contains(cal_type,na=False).any():
             return True
     return False
 

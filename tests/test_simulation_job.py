@@ -30,4 +30,4 @@ def test_command():
                         HA=Angle(1.2*u.hour),
                         date=datetime.date(year=1902,month=2,day=2))
     assert job.command() == ["simulateSB.py", "a.xml", "TRANSIT+1.2h,1902-02-02",
-                             "-C","c43-3"]
+                             "-C","c43-3","--loSolCheck"]

@@ -49,7 +49,13 @@ class TestFailReason:
                   "expected_category":"other"},
                  {"error_message":"Exception: Specified elevation [-15.212032] is out of range.",
                   "expected_error_summary":"elevation out of range",
-                  "expected_category":"unobservable"}
+                  "expected_category":"unobservable"},
+                 {"error_message":"alma.ControlExceptions.alma.ControlExceptions.IllegalParameterErrorEx: alma.ControlExceptions.IllegalParameterErrorEx: IDL:alma/ControlExceptions/IllegalParameterErrorEx:1.0",
+                  "expected_error_summary":"LO solution issue?",
+                  "expected_category":"LO solution issue?"},
+                 {"error_message":"IndexError: list index out of range",
+                  "expected_error_summary":"IndexError",
+                  "expected_category":"index error"},
                  ]
         for test in tests:
             fail_reason = FailReason.from_error_message(error_message=test["error_message"])

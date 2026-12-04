@@ -39,7 +39,6 @@ hardcoded_calibrators = [pd.NA,"Polarization (J1233-4567)",
 
 def test_contains_hardcoded_calibrator():
     table = pd.DataFrame({"hardcoded_calibrators":hardcoded_calibrators})
-    table = pd.DataFrame({"hardcoded_calibrators":hardcoded_calibrators})
     assert contains_hardcoded_calibrator(table=table)
     assert contains_hardcoded_calibrator(table=table[[False,True,False,False]])
     assert contains_hardcoded_calibrator(table=table[[False,False,True,False]])
@@ -48,6 +47,8 @@ def test_contains_hardcoded_calibrator():
                     table[[True,False,False,False]])
     assert not contains_hardcoded_calibrator(
                     table[[False,False,False,False]])
+    table = pd.DataFrame({"hardcoded_calibrators":[pd.NA]*3})
+    assert not contains_hardcoded_calibrator(table=table)
 
 def test_contains_hardcoded_calibrator_with_exception():
     table = pd.DataFrame({"hardcoded_calibrators":hardcoded_calibrators})
