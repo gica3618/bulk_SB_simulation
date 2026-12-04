@@ -6,15 +6,12 @@ Created on Fri Apr 17 18:39:16 2026
 @author: gianni
 """
 
-import logging
 import pandas as pd
 from pathlib import Path
 from batch_simulations.infrastructure.table_utils\
-                import TableWriter, contains_ToO,contains_hardcoded_calibrator
+                import TableWriter, MasterTableStateUpdater,\
+                       contains_ToO,contains_hardcoded_calibrator
 
-#TODO problematic case is an SB in WaitingForCalibrator that has hardcoded
-#calibrators. those I cannot evaluate with simulations
-#should I put those into WaitingForP2G?
 
 class ProTrackStateChangeWriter:
     #This is a separate class because to write the ProTrack states change files,
@@ -28,34 +25,40 @@ class ProTrackStateChangeWriter:
         self.update_master_table()
 
     def update_master_table(self):
-        logging.info("ProTrackWriter: going to update master table")
-        merged = self.merge_with_up_to_date_sb_table()
-        merged = self.remove_missing(merged=merged)
-        self.analyse_number_of_updates(merged=merged)
-        for key in ("sb_state","sb_state_flag"):
-            merged[key] = merged[f"{key}_updated"]
-        self.master_table = merged.drop(columns=["sb_state_updated", "sb_state_flag_updated"])
+        state_updater = MasterTableStateUpdater(
+                            up_to_date_sb_table=self.up_to_date_sb_table)
+        self.master_table = state_updater.update_table( 
+                                               master_table=self.master_table)
 
-    def merge_with_up_to_date_sb_table(self):
-        lookup = self.up_to_date_sb_table.data[["sb_uid", "sb_state", "sb_state_flag"]]
-        return self.master_table.merge(lookup,on="sb_uid",how="left",
-                                       suffixes=("", "_updated"), validate="one_to_one")
+    # def update_master_table(self):
+    #     logging.info("ProTrackWriter: going to update master table")
+    #     merged = self.merge_with_up_to_date_sb_table()
+    #     merged = self.remove_missing(merged=merged)
+    #     self.analyse_number_of_updates(merged=merged)
+    #     for key in ("sb_state","sb_state_flag"):
+    #         merged[key] = merged[f"{key}_updated"]
+    #     self.master_table = merged.drop(columns=["sb_state_updated", "sb_state_flag_updated"])
 
-    @staticmethod
-    def remove_missing(merged):
-        missing = merged["sb_state_updated"].isna()
-        missing_uids = merged.loc[missing, "sb_uid"].tolist()
-        logging.info(f"{missing.sum()} SBs are missing in the up-to-date table:")
-        logging.info(str(missing_uids))
-        logging.info("these missing SBs will not be considered for state changes")
-        return merged[~missing]
+    # def merge_with_up_to_date_sb_table(self):
+    #     lookup = self.up_to_date_sb_table.data[["sb_uid", "sb_state", "sb_state_flag"]]
+    #     return self.master_table.merge(lookup,on="sb_uid",how="left",
+    #                                    suffixes=("", "_updated"), validate="one_to_one")
 
-    @staticmethod
-    def analyse_number_of_updates(merged):
-        old_state = merged["sb_state"] + merged["sb_state_flag"].fillna("")
-        updated_state = merged["sb_state_updated"] + merged["sb_state_flag_updated"].fillna("")
-        was_updated = old_state != updated_state
-        logging.info(f"updated {was_updated.sum()}/{len(old_state)} states")
+    # @staticmethod
+    # def remove_missing(merged):
+    #     missing = merged["sb_state_updated"].isna()
+    #     missing_uids = merged.loc[missing, "sb_uid"].tolist()
+    #     logging.info(f"{missing.sum()} SBs are missing in the up-to-date table:")
+    #     logging.info(str(missing_uids))
+    #     logging.info("these missing SBs will not be considered for state changes")
+    #     return merged[~missing]
+
+    # @staticmethod
+    # def analyse_number_of_updates(merged):
+    #     old_state = merged["sb_state"] + merged["sb_state_flag"].fillna("")
+    #     updated_state = merged["sb_state_updated"] + merged["sb_state_flag_updated"].fillna("")
+    #     was_updated = old_state != updated_state
+    #     logging.info(f"updated {was_updated.sum()}/{len(old_state)} states")
 
     # def analyse_state_updates(self,merged):
     #     self.check_missing_sb_state(merged=merged)

@@ -267,10 +267,12 @@ class TestSingleSBSimulationAnalysis:
                 self.hardcoded_except_PolCal = hardcoded_except_PolCal
                 self.DSA_HA_limits = DSA_HA_limits
                 self.is_ToO_flag = is_ToO_flag
-            def any_calibrator_hardcoded(self):
-                return self.hardcoded
-            def any_calibrator_except_PolCal_hardcoded(self):
-                return self.hardcoded_except_PolCal
+            def any_calibrator_hardcoded(self,exceptions=None):
+                exceptions = [] if exceptions is None else exceptions
+                if "Polarization" in exceptions:
+                    return self.hardcoded_except_PolCal
+                else:
+                    return self.hardcoded
             def get_DSA_HA_limits(self):
                 return self.DSA_HA_limits
             def is_ToO(self):
@@ -341,6 +343,33 @@ class TestSingleSBSimulationAnalysis:
                     assert result_code in fake_analysis.analysis_result.inspection_reasons
                     assert fake_analysis.analysis_result.recommended_HA_limits is None
 
+    def test_add_inspection_reasons(self):
+        HAs = [Angle(-2*u.hour),Angle(0*u.hour),Angle(2*u.hour)]
+        for result_codes,should_be_there in zip([["success"]*3,["missing calibrator"]*3],
+                                                [False,True]):
+            fake_analysis = self.generate_fake_analysis(
+                                     result_codes=result_codes,HAs=HAs)
+            fake_analysis.analysis_result = AnalysisResult()
+            fake_analysis.add_inspection_reasons()
+            is_there = "successful HA range is small" in fake_analysis.analysis_result.inspection_reasons
+            if should_be_there:
+                assert is_there
+            else:
+                assert not is_there
+        for recommended_HA_limits,should_be_there in zip((None,{"min":Angle(-3*u.hour),"max":Angle(2*u.hour)}),
+                                                         (True,False)):
+            fake_analysis = self.generate_fake_analysis(
+                                     result_codes=["success"]*3,HAs=HAs,
+                                     OT_allowed_HA={"min":Angle(0*u.hour),"max":Angle(0.5*u.hour)})
+            fake_analysis.analysis_result = AnalysisResult()
+            fake_analysis.analysis_result.recommended_HA_limits = recommended_HA_limits
+            fake_analysis.add_inspection_reasons()
+            is_there = "extreme HA restrictions imposed by P2G" in fake_analysis.analysis_result.inspection_reasons
+            if should_be_there:
+                assert is_there
+            else:
+                assert not is_there
+
     def test_add_inspection_and_suggest_waiting_if_fail_at_allowed_HA(self):
         result_codes = ["success","success","missing calibrator"]
         HAs = [Angle(-2*u.hour),Angle(0*u.hour),Angle(2*u.hour)]
@@ -390,42 +419,51 @@ class TestSingleSBSimulationAnalysis:
         for i,OT_allowed_HA in enumerate([{"min":Angle(-12*u.hour),"max":Angle(12*u.hour)},
                                           {"min":Angle(-2*u.hour),"max":Angle(0*u.hour)}]):
             for is_ToO in [True,False]:
-                fake_analysis = self.generate_fake_analysis(
-                                     result_codes=result_codes,HAs=HAs,
-                                     OT_allowed_HA=OT_allowed_HA,is_ToO=is_ToO)
-                fake_analysis.analyse()
-                if is_ToO:
-                    if i == 0:
-                        assert fake_analysis.analysis_result.recommended_state == "Waiting"
-                    else:
-                        assert fake_analysis.analysis_result.recommended_state is None
-                    assert fake_analysis.analysis_result.recommended_HA_limits is None
-                    assert fake_analysis.analysis_result.inspection_reasons == set(["missing calibrator"])
-                elif i == 1:
-                    assert fake_analysis.analysis_result.recommended_state == "Ready"
-                    assert fake_analysis.analysis_result.recommended_HA_limits \
-                        == {"min":Angle(-2*u.hour),"max":Angle(0*u.hour)}
-                    assert fake_analysis.analysis_result.inspection_reasons == set()
+                #with and without hardcoded PolCal:
+                for hardcoded in (True,False):
+                    fake_analysis = self.generate_fake_analysis(
+                                         result_codes=result_codes,HAs=HAs,
+                                         OT_allowed_HA=OT_allowed_HA,is_ToO=is_ToO,
+                                         hardcoded=hardcoded,hardcoded_except_PolCal=False)
+                    fake_analysis.analyse()
+                    if is_ToO:
+                        if i == 0:
+                            assert fake_analysis.analysis_result.recommended_state == "Waiting"
+                        else:
+                            assert fake_analysis.analysis_result.recommended_state is None
+                        assert fake_analysis.analysis_result.recommended_HA_limits is None
+                        assert fake_analysis.analysis_result.inspection_reasons == set(["missing calibrator"])
+                    elif i == 1:
+                        assert fake_analysis.analysis_result.recommended_state == "Ready"
+                        assert fake_analysis.analysis_result.recommended_HA_limits \
+                                  == {"min":Angle(-2*u.hour),"max":Angle(0*u.hour)}
+                        assert fake_analysis.analysis_result.inspection_reasons == set()
 
     def test_analyse_regular_missing_calibrator_at_allowed_HA_no_hardcoding_not_fixable(self):
         for is_ToO in (True,False):
-            fake_analysis = self.generate_fake_analysis(
-                                 result_codes=["missing calibrator"]*3,is_ToO=is_ToO)
-            fake_analysis.analyse()
-            assert fake_analysis.analysis_result.recommended_state == "Waiting"
-            assert fake_analysis.analysis_result.recommended_HA_limits is None
-            assert "missing calibrator" in fake_analysis.analysis_result.inspection_reasons
+            #with and without hardcoded PolCal:
+            for hardcoded in (True,False):
+                fake_analysis = self.generate_fake_analysis(
+                                     result_codes=["missing calibrator"]*3,is_ToO=is_ToO,
+                                     hardcoded=hardcoded,hardcoded_except_PolCal=False)
+                fake_analysis.analyse()
+                assert fake_analysis.analysis_result.recommended_state == "Waiting"
+                assert fake_analysis.analysis_result.recommended_HA_limits is None
+                assert "missing calibrator" in fake_analysis.analysis_result.inspection_reasons
 
     def test_analyse_regular_missing_calibrator_no_hardcoding_not_fixable_disallowed_HA(self):
         for is_ToO in (True,False):
-            fake_analysis = self.generate_fake_analysis(
-                                 result_codes=["missing calibrator"]*3,
-                                 OT_allowed_HA={"min":Angle(-5*u.hour),"max":Angle(-4*u.hour)},
-                                 is_ToO=is_ToO)
-            fake_analysis.analyse()
-            assert fake_analysis.analysis_result.recommended_state is None
-            assert fake_analysis.analysis_result.recommended_HA_limits is None
-            assert "missing calibrator" in fake_analysis.analysis_result.inspection_reasons
+            #with and without hardcoded PolCal:
+            for hardcoded in (True,False):
+                fake_analysis = self.generate_fake_analysis(
+                                     result_codes=["missing calibrator"]*3,
+                                     OT_allowed_HA={"min":Angle(-5*u.hour),"max":Angle(-4*u.hour)},
+                                     is_ToO=is_ToO,hardcoded=hardcoded,
+                                     hardcoded_except_PolCal=False)
+                fake_analysis.analyse()
+                assert fake_analysis.analysis_result.recommended_state is None
+                assert fake_analysis.analysis_result.recommended_HA_limits is None
+                assert "missing calibrator" in fake_analysis.analysis_result.inspection_reasons
 
     def test_HA_is_allowed(self):
         fake_analysis = self.generate_fake_analysis(
@@ -466,13 +504,13 @@ class TestSingleSBSimulationAnalysis:
                                                     HAs=[Angle(1*u.hour)])
         assert fake_analysis.HA_widths() == [Angle(0*u.hour)]
 
-    def test_runnable_HA_amount(self):
+    def test_successful_HA_amount(self):
         fake_analysis = self.generate_fake_analysis(result_codes=["missing calibrator"]*3)
-        assert fake_analysis.runnable_HA_amount() == Angle(0*u.hour)
+        assert fake_analysis.successful_HA_amount() == Angle(0*u.hour)
         fake_analysis = self.generate_fake_analysis(
                             result_codes=["missing calibrator","success","success"],
                             HAs=[Angle(-1*u.hour),Angle(0*u.hour),Angle(0.5*u.hour)])
-        assert fake_analysis.runnable_HA_amount() == Angle((0.5+0.25)*u.hour)+Angle(0.25*u.hour)
+        assert fake_analysis.successful_HA_amount() == Angle((0.5+0.25)*u.hour)+Angle(0.25*u.hour)
 
     def test_extreme_HA_restriction_imposed_by_P2G(self):
         fake_analysis = self.generate_fake_analysis(
@@ -481,6 +519,16 @@ class TestSingleSBSimulationAnalysis:
         assert fake_analysis.extreme_HA_restriction_imposed_by_P2G()
         fake_analysis.sb.OT_allowed_HA = {"min":Angle(1*u.hour),"max":Angle(3*u.hour)}
         assert not fake_analysis.extreme_HA_restriction_imposed_by_P2G()
+        fake_analysis = self.generate_fake_analysis(
+                             result_codes=["success"]*3,
+                             OT_allowed_HA={"min":Angle(-4*u.hour),"max":Angle(-0.5*u.hour)},
+                             DSA_HA_limits={"min":Angle(-1*u.hour),"max":Angle(12*u.hour)})
+        assert fake_analysis.extreme_HA_restriction_imposed_by_P2G()
+        fake_analysis = self.generate_fake_analysis(
+                             result_codes=["success"]*3,
+                             OT_allowed_HA={"min":Angle(0.5*u.hour),"max":Angle(12*u.hour)},
+                             DSA_HA_limits={"min":Angle(-12*u.hour),"max":Angle(1*u.hour)})
+        assert fake_analysis.extreme_HA_restriction_imposed_by_P2G()
 
     def test_get_sim_results(self):
         result_codes = ["success","other","missing calibrator"]

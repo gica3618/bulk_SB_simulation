@@ -10,9 +10,34 @@ import pandas as pd
 import numpy as np
 import pytest
 import tempfile
+from unittest.mock import MagicMock
 from pathlib import Path
+from types import SimpleNamespace
 import xml.etree.ElementTree as ET
+import batch_simulations.application.HA_changes
 from batch_simulations.application.HA_changes import HAChangeWriter
+
+
+def test_update_master_table(monkeypatch):
+    updated_master_table = pd.DataFrame({"code": ["2030.1.00002.S", "2034.1.00022.S"]})
+
+    mock_updater = MagicMock()
+    mock_updater.update_table.return_value = updated_master_table
+
+    mock_updater_constructor = MagicMock(return_value=mock_updater)
+
+    monkeypatch.setattr(
+        batch_simulations.application.HA_changes,
+        "MasterTableStateUpdater",
+        mock_updater_constructor)
+
+    writer = HAChangeWriter(campaign_name="test",master_table=None,
+                            up_to_date_sb_table=None)
+
+    mock_updater_constructor.assert_called_once_with(
+        up_to_date_sb_table=None)
+
+    pd.testing.assert_frame_equal(writer.master_table, updated_master_table)
 
 
 test_cases = [#general case
@@ -89,11 +114,14 @@ for test_case in test_cases:
 master_table = pd.DataFrame([c["data"] for c in test_cases])
 project_uid = "projectuid"
 master_table["project_uid"] = project_uid
-sb_uid = "sbuid"
-master_table["sb_uid"] = sb_uid
+#need unique SB UIDs because of merge with up_to_date_sb_table
+master_table["sb_uid"] = [f"uid{i}" for i in range(len(master_table))]
 campaign_name = "test"
+up_to_date_sb_table = SimpleNamespace(data=master_table)
 
-writer = HAChangeWriter(campaign_name=campaign_name,master_table=master_table)
+
+writer = HAChangeWriter(campaign_name=campaign_name,master_table=master_table,
+                        up_to_date_sb_table=up_to_date_sb_table)
 expected_selection = [c["should_be_selected"] for c in test_cases]
 
 def test_HA_equal():
@@ -113,13 +141,15 @@ def test_get_selection_for_HA_updates_invalid():
                   "recommended_state":"Ready","sb_state":"Waiting",
                   "sb_state_flag":"ForCalibrator",
                   "hardcoded_calibrators":"Bandpass (J1475-9635)",
-                  "code":"2024.1.00002.S"}]
+                  "code":"2024.1.00002.S","sb_uid":"uid"}]
     test_data.append(test_data[0].copy())
     test_data[1]["hardcoded_calibrators"] = pd.NA
     test_data[1]["code"] = "2024.1.00002.T"
     for data in test_data:
         master_table = pd.DataFrame([data])
-        writer = HAChangeWriter(campaign_name=campaign_name,master_table=master_table)
+        up_to_date_sb_table = SimpleNamespace(data=master_table)
+        writer = HAChangeWriter(campaign_name=campaign_name,master_table=master_table,
+                                up_to_date_sb_table=up_to_date_sb_table)
         with pytest.raises(RuntimeError):
             writer.get_selection_for_HA_updates()
 
@@ -160,7 +190,7 @@ def check_xml(root):
     for i,(e_sb,row) in enumerate(zip(edit_sb,master_table[expected_selection].itertuples())):
         assert e_sb.get("projectuid") == project_uid
         sb = get_unique(e_sb, "sb")
-        assert sb.get("uid") == sb_uid
+        assert sb.get("uid") == row.sb_uid
         if i == 0:
             minha = get_unique(sb, "minha")
             maxha = get_unique(sb, "maxha")

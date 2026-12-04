@@ -153,7 +153,7 @@ class AnalysisResult:
 
 class SingleSBSimulationAnalysis:
 
-    concerningly_small_runnable_HA_amount = Angle(1*u.hour)
+    concerningly_small_HA_amount = Angle(1*u.hour)
     max_removable_successful_HA_amount = Angle(1*u.hour)
     min_remaining_HA_amount_when_excluding_HAs = Angle(2*u.hour)
 
@@ -205,8 +205,6 @@ class SingleSBSimulationAnalysis:
         self.analysis_result.suggest_state("WaitingForP2G")
 
     def analyse_regular(self):
-        self.add_inspection_reasons()
-
         fail_categories = [result.fail_reason.category for result in 
                            self.simulation_results if not result.success]
         fail_categories = set(fail_categories)
@@ -217,7 +215,7 @@ class SingleSBSimulationAnalysis:
         #also, I never recommend Ready for ToOs; often the coordinates are not determined yet,
         #so simulation results are unreliable
         if (fail_categories.issubset(set(["unobservable"]))
-                     and not self.sb.any_calibrator_except_PolCal_hardcoded()
+                     and not self.sb.any_calibrator_hardcoded(exceptions=["Polarization"])
                      and not self.sb.is_ToO()):
             self.analysis_result.recommended_HA_limits = {"min":Angle(-12*u.hour),
                                                           "max":Angle(12*u.hour)}
@@ -233,15 +231,20 @@ class SingleSBSimulationAnalysis:
         if "missing calibrator" in fail_categories:
             self.analyse_missing_calibrator()
 
+        #finally add general inspection reasons
+        self.add_inspection_reasons()
+
     def add_inspection_reasons(self):
-        if self.runnable_HA_range_is_small():
-            self.analysis_result.inspection_reasons.add("runnable HA range is small")
-        if self.extreme_HA_restriction_imposed_by_P2G():
+        if self.successful_HA_range_is_small():
+            self.analysis_result.inspection_reasons.add("successful HA range is small")
+        if (self.extreme_HA_restriction_imposed_by_P2G()
+                       and self.analysis_result.recommended_HA_limits is None):
             self.analysis_result.inspection_reasons.add(
                                     "extreme HA restrictions imposed by P2G")
 
     def analyse_missing_calibrator(self):
-        if self.sb.any_calibrator_hardcoded():
+        #if PolCal is hardcoded, HA updates are permitted
+        if self.sb.any_calibrator_hardcoded(exceptions=["Polarization"]):
             self.analyse_missing_calibrator_hardcoded()
         else:
             self.analyse_missing_calibrator_no_hardcoded()
@@ -299,7 +302,7 @@ class SingleSBSimulationAnalysis:
                               + (self.HAs[i+1]-self.HAs[i])/2)
         return widths
 
-    def runnable_HA_amount(self):
+    def successful_HA_amount(self):
         HA_widths = self.HA_widths()
         runnable_HA_widths = [HA_width for HA_width,result in
                               zip(HA_widths,self.simulation_results)
@@ -309,14 +312,17 @@ class SingleSBSimulationAnalysis:
         else:
             return sum(runnable_HA_widths)
 
-    def runnable_HA_range_is_small(self):
-        runnable_HA_amount = self.runnable_HA_amount()
-        logging.info(f"runnable HA amount: {runnable_HA_amount:.3g} hours")
-        return ac.less(runnable_HA_amount, self.concerningly_small_runnable_HA_amount)
+    def successful_HA_range_is_small(self):
+        successful_HA_amount = self.successful_HA_amount()
+        logging.info(f"successful HA amount: {successful_HA_amount:.3g} hours")
+        return ac.less(successful_HA_amount, self.concerningly_small_HA_amount)
 
     def extreme_HA_restriction_imposed_by_P2G(self):
-        allowed_width = self.sb.OT_allowed_HA["max"] - self.sb.OT_allowed_HA["min"]
-        return ac.less(allowed_width,self.concerningly_small_runnable_HA_amount)
+        dsa_limits = self.sb.get_DSA_HA_limits()
+        OT_limits = self.sb.OT_allowed_HA
+        allowed_width = ( min([OT_limits["max"],dsa_limits["max"]])
+                          - max([OT_limits["min"],dsa_limits["min"]]) )
+        return ac.less(allowed_width,self.concerningly_small_HA_amount)
 
     def get_sim_results(self,HA_limits):
         return [r for r,HA in zip(self.simulation_results,self.HAs)

@@ -7,15 +7,15 @@ Created on Fri Apr 17 18:39:38 2026
 """
 
 
+import batch_simulations.application.state_changes
 from batch_simulations.application.state_changes import\
                                      ProTrackStateChangeWriter as Writer
 from batch_simulations.infrastructure.sb_table import SBTable
+from unittest.mock import MagicMock
 import pandas as pd
 import tempfile
 from pathlib import Path
 import pytest
-import logging
-from types import SimpleNamespace
 
 
 sb_table_folder = Path("tests/input_tables")
@@ -23,6 +23,28 @@ sb_table_filepaths = {"12m":sb_table_folder / "configuration_lookup_table_cycle_
                       "7m":sb_table_folder / "2026-11-20_schedBlockList_7M.csv"}
 project_uid_lookup_filepath = sb_table_folder / "2026-11-20_projectList.csv"
 sb_table_array_config_12m = "c43-5"
+
+
+def test_update_master_table(monkeypatch):
+    updated_master_table = pd.DataFrame({"code": ["2030.1.00002.S", "2034.1.00022.S"]})
+
+    mock_updater = MagicMock()
+    mock_updater.update_table.return_value = updated_master_table
+
+    mock_updater_constructor = MagicMock(return_value=mock_updater)
+
+    monkeypatch.setattr(
+        batch_simulations.application.state_changes,
+        "MasterTableStateUpdater",
+        mock_updater_constructor)
+
+    writer = Writer(campaign_name="test",master_table=None,
+                    up_to_date_sb_table=None)
+
+    mock_updater_constructor.assert_called_once_with(
+        up_to_date_sb_table=None)
+
+    pd.testing.assert_frame_equal(writer.master_table, updated_master_table)
 
 
 class FakeWriter:
@@ -34,7 +56,6 @@ class FakeWriter:
     ready_but_should_be_waiting = Writer.ready_but_should_be_waiting
     should_be_waitingforp2g = Writer.should_be_waitingforp2g
     get_selection_for_setting_to_WaitingForP2G = Writer.get_selection_for_setting_to_WaitingForP2G
-    merge_with_up_to_date_sb_table = Writer.merge_with_up_to_date_sb_table
     update_master_table = Writer.update_master_table
     @staticmethod
     def analyse_number_of_updates(merged):
@@ -49,108 +70,6 @@ class FakeWriter:
                                            array_config_12m=sb_table_array_config_12m,
                                            project_uid_lookup_filepath=project_uid_lookup_filepath,
                                            SB_filter=None)
-
-
-class TestProTrackStateChangeWriter_TableUpdates:
-
-    def test_merge_with_up_to_date_sb_table(self):
-        fake_writer = FakeWriter()
-        fake_writer.master_table = fake_writer.up_to_date_sb_table.data.copy()
-        fake_writer.master_table = fake_writer.master_table.iloc[::-1]
-        fake_writer.master_table.reset_index(drop=True,inplace=True)
-        fake_writer.master_table.sb_state = "Waiting"
-        fake_writer.master_table.sb_state_flag = "ForCalibrator"
-        merged = fake_writer.merge_with_up_to_date_sb_table()
-        assert (merged["sb_state"]==fake_writer.master_table["sb_state"]).all()
-        expected_updated_states = fake_writer.up_to_date_sb_table.data["sb_state"]\
-                                   .iloc[::-1].reset_index(drop=True)
-        assert (merged["sb_state_updated"]==expected_updated_states).all()
-        assert not fake_writer.master_table["sb_state_flag"].isna().all()
-        assert (merged["sb_state_flag"]
-                ==fake_writer.master_table["sb_state_flag"]).all()
-        expected_updated_state_flags\
-                  = fake_writer.up_to_date_sb_table.data["sb_state_flag"]\
-                      .iloc[::-1].reset_index(drop=True).fillna("")
-        assert (merged["sb_state_flag_updated"].fillna("")
-                ==expected_updated_state_flags).all()
-
-    def test_merge_duplicated_uids(self):
-        fake_writer = FakeWriter()
-        fake_writer.master_table = fake_writer.up_to_date_sb_table.data.copy()
-        fake_writer.up_to_date_sb_table.data.at[1,"sb_uid"]\
-                      = fake_writer.up_to_date_sb_table.data.at[0,"sb_uid"]
-        with pytest.raises(ValueError):
-            fake_writer.merge_with_up_to_date_sb_table()
-
-    def test_merge_missing(self):
-        fake_writer = FakeWriter()
-        fake_writer.master_table = fake_writer.up_to_date_sb_table.data.copy()
-        uid = fake_writer.master_table.sb_uid[0]
-        uid_index = fake_writer.up_to_date_sb_table.data.index[
-                      fake_writer.up_to_date_sb_table.data['sb_uid'] == uid]
-        assert len(uid_index) == 1
-        fake_writer.up_to_date_sb_table.data.drop(uid_index,inplace=True)
-        merged = fake_writer.merge_with_up_to_date_sb_table()
-        assert merged.sb_state_updated.isna()[0]
-        assert not merged.sb_state_updated[1:].isna().any()
-
-    def test_remove_missing(self):
-        up_to_date_sb_table = SimpleNamespace(data=pd.DataFrame({"sb_state":["Ready","Waiting"],
-                                                                 "sb_state_flag":[pd.NA,"ForCalibrator"],
-                                                                 "sb_uid":["uid:1","uid:2"]}))
-        master_table = pd.DataFrame({"sb_state":["Ready","Waiting","Ready"],
-                                     "sb_state_flag":[pd.NA,"ForCalibrator",pd.NA],
-                                     "sb_uid":["uid:1","uid:2","uid:3"]})
-        fake_writer = FakeWriter()
-        fake_writer.up_to_date_sb_table = up_to_date_sb_table
-        fake_writer.master_table = master_table
-        merged = fake_writer.merge_with_up_to_date_sb_table()
-        assert merged[merged["sb_uid"]=="uid:3"]["sb_state_updated"].isna().all()
-        missing_removed = fake_writer.remove_missing(merged)
-        assert len(missing_removed) == 2
-        assert "uid:3" not in missing_removed.sb_uid
-
-    # def test_check_missing_sb_state(self):
-    #     merged = pd.DataFrame({"sb_state_updated":["Ready","Waiting"],
-    #                            "sb_uid":["uid:1","uid:2"]})
-    #     Writer.check_missing_sb_state(merged)
-    #     merged.at[0,"sb_state_updated"] = pd.NA
-    #     match = re.escape("SB UIDs missing in the up-to-date table: ['uid:1']")
-    #     with pytest.raises(ValueError,match=match):
-    #         Writer.check_missing_sb_state(merged)
-
-    def test_analyse_number_of_updates(self,caplog):
-        merged = pd.DataFrame({"sb_state":["Ready","Ready","Waiting","Waiting","Waiting"],
-                               "sb_state_flag":[pd.NA,pd.NA,"ForJAO","ForJAO","ForP2G"],
-                               "sb_state_updated":["Ready","FullyObserved","Ready","Waiting","Waiting"],
-                               "sb_state_flag_updated":[pd.NA,pd.NA,pd.NA,"ForJAO","ForCalibrator"]})
-        with caplog.at_level(logging.INFO):
-            Writer.analyse_number_of_updates(merged=merged)
-        messages = [record.getMessage() for record in caplog.records]
-        assert messages == ["updated 3/5 states"]
-
-    # def test_analyse_state_updates(self):
-    #     #just testing that it runs
-    #     merged = pd.DataFrame({"sb_state":["Ready","Waiting"],
-    #                            "sb_state_flag":[pd.NA,"ForP2G"],
-    #                            "sb_state_updated":["Ready","Waiting"],
-    #                            "sb_state_flag_updated":[pd.NA,"ForJAO"],
-    #                            "sb_uid":["uid:1","uid:2"]})
-    #     fake_writer = FakeWriter()
-    #     fake_writer.analyse_state_updates(merged=merged)
-
-    def test_update_master_table(self):
-        fake_writer = FakeWriter()
-        fake_writer.master_table = fake_writer.up_to_date_sb_table.data.copy()
-        fake_writer.master_table.sb_state = "Waiting"
-        fake_writer.master_table.sb_state_flag = "ForCalibrator"
-        fake_writer.update_master_table()
-        for key in ("sb_state_updated","sb_state_flag_updated"):
-            assert key not in fake_writer.master_table.columns
-        for key in ("sb_state","sb_state_flag"):
-            assert not fake_writer.master_table[key].isna().all()
-            assert (fake_writer.master_table[key].fillna("")
-                     == fake_writer.up_to_date_sb_table.data[key].fillna("")).all()
 
 
 class TestProTrackStateChangeWriter_Selections:

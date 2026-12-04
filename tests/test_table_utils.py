@@ -7,12 +7,16 @@ Created on Wed Apr 22 11:56:05 2026
 """
 
 from batch_simulations.infrastructure.table_utils import\
-        TableWriter,contains_ToO,contains_hardcoded_calibrator,check_calibrator_exceptions
+        contains_ToO,contains_hardcoded_calibrator,check_calibrator_exceptions,\
+            TableWriter,MasterTableStateUpdater
+from batch_simulations.infrastructure.sb_table import SBTable
 import pandas as pd
 import tempfile
 from pathlib import Path
 import pytest
 import glob
+from types import SimpleNamespace
+import logging
 
 
 def test_contains_ToO():
@@ -57,6 +61,113 @@ def test_contains_hardcoded_calibrator_with_exception():
     assert not contains_hardcoded_calibrator(
                     table=table[[False,False,False,False]],
                     exceptions=["Polarization"])
+
+
+sb_table_folder = Path("tests/input_tables")
+sb_table_filepaths = {"12m":sb_table_folder / "configuration_lookup_table_cycle_13_20261120.csv",
+                      "7m":sb_table_folder / "2026-11-20_schedBlockList_7M.csv"}
+project_uid_lookup_filepath = sb_table_folder / "2026-11-20_projectList.csv"
+sb_table_array_config_12m = "c43-5"
+
+class FakeUpdater():
+
+    update_table = MasterTableStateUpdater.update_table
+    merge_with_up_to_date_sb_table = MasterTableStateUpdater.merge_with_up_to_date_sb_table
+    @staticmethod
+    def remove_missing(merged):
+        return MasterTableStateUpdater.remove_missing(merged)
+    @staticmethod
+    def analyse_number_of_updates(merged):
+        return MasterTableStateUpdater.analyse_number_of_updates(merged)
+
+    def __init__(self):
+        #it's important to make a new table each time a new instance is created,
+        #because inside some tests, the table is modified in-place
+        self.up_to_date_sb_table = SBTable(input_filepaths=sb_table_filepaths,
+                                           array_config_12m=sb_table_array_config_12m,
+                                           project_uid_lookup_filepath=project_uid_lookup_filepath,
+                                           SB_filter=None)
+
+class TestMasterTableStateUpdater:
+
+    def test_merge_with_up_to_date_sb_table(self):
+        fake_updater = FakeUpdater()
+        master_table = fake_updater.up_to_date_sb_table.data.copy()
+        master_table = master_table.iloc[::-1]
+        master_table.reset_index(drop=True,inplace=True)
+        master_table.sb_state = "Waiting"
+        master_table.sb_state_flag = "ForCalibrator"
+        merged = fake_updater.merge_with_up_to_date_sb_table(master_table=master_table)
+        assert (merged["sb_state"]==master_table["sb_state"]).all()
+        expected_updated_states = fake_updater.up_to_date_sb_table.data["sb_state"]\
+                                   .iloc[::-1].reset_index(drop=True)
+        assert (merged["sb_state_updated"]==expected_updated_states).all()
+        assert not master_table["sb_state_flag"].isna().all()
+        assert (merged["sb_state_flag"]
+                ==master_table["sb_state_flag"]).all()
+        expected_updated_state_flags\
+                  = fake_updater.up_to_date_sb_table.data["sb_state_flag"]\
+                      .iloc[::-1].reset_index(drop=True).fillna("")
+        assert (merged["sb_state_flag_updated"].fillna("")
+                ==expected_updated_state_flags).all()
+
+    def test_merge_duplicated_uids(self):
+        fake_updater = FakeUpdater()
+        master_table = fake_updater.up_to_date_sb_table.data.copy()
+        fake_updater.up_to_date_sb_table.data.at[1,"sb_uid"]\
+                      = fake_updater.up_to_date_sb_table.data.at[0,"sb_uid"]
+        with pytest.raises(ValueError):
+            fake_updater.merge_with_up_to_date_sb_table(master_table=master_table)
+
+    def test_merge_missing(self):
+        fake_updater = FakeUpdater()
+        master_table = fake_updater.up_to_date_sb_table.data.copy()
+        uid = master_table.sb_uid[0]
+        uid_index = fake_updater.up_to_date_sb_table.data.index[
+                      fake_updater.up_to_date_sb_table.data['sb_uid'] == uid]
+        assert len(uid_index) == 1
+        fake_updater.up_to_date_sb_table.data.drop(uid_index,inplace=True)
+        merged = fake_updater.merge_with_up_to_date_sb_table(master_table=master_table)
+        assert merged.sb_state_updated.isna()[0]
+        assert not merged.sb_state_updated[1:].isna().any()
+
+    def test_remove_missing(self):
+        up_to_date_sb_table = SimpleNamespace(data=pd.DataFrame({"sb_state":["Ready","Waiting"],
+                                                                 "sb_state_flag":[pd.NA,"ForCalibrator"],
+                                                                 "sb_uid":["uid:1","uid:2"]}))
+        master_table = pd.DataFrame({"sb_state":["Ready","Waiting","Ready"],
+                                     "sb_state_flag":[pd.NA,"ForCalibrator",pd.NA],
+                                     "sb_uid":["uid:1","uid:2","uid:3"]})
+        fake_updater = FakeUpdater()
+        fake_updater.up_to_date_sb_table = up_to_date_sb_table
+        merged = fake_updater.merge_with_up_to_date_sb_table(master_table=master_table)
+        assert merged[merged["sb_uid"]=="uid:3"]["sb_state_updated"].isna().all()
+        missing_removed = fake_updater.remove_missing(merged)
+        assert len(missing_removed) == 2
+        assert "uid:3" not in missing_removed.sb_uid
+
+    def test_analyse_number_of_updates(self,caplog):
+        merged = pd.DataFrame({"sb_state":["Ready","Ready","Waiting","Waiting","Waiting"],
+                               "sb_state_flag":[pd.NA,pd.NA,"ForJAO","ForJAO","ForP2G"],
+                               "sb_state_updated":["Ready","FullyObserved","Ready","Waiting","Waiting"],
+                               "sb_state_flag_updated":[pd.NA,pd.NA,pd.NA,"ForJAO","ForCalibrator"]})
+        with caplog.at_level(logging.INFO):
+            MasterTableStateUpdater.analyse_number_of_updates(merged=merged)
+        messages = [record.getMessage() for record in caplog.records]
+        assert messages == ["updated 3/5 states"]
+
+    def test_update_master_table(self):
+        fake_updater = FakeUpdater()
+        master_table = fake_updater.up_to_date_sb_table.data.copy()
+        master_table.sb_state = "Waiting"
+        master_table.sb_state_flag = "ForCalibrator"
+        updated = fake_updater.update_table(master_table=master_table)
+        for key in ("sb_state_updated","sb_state_flag_updated"):
+            assert key not in updated.columns
+        for key in ("sb_state","sb_state_flag"):
+            assert not updated[key].isna().all()
+            assert (updated[key].fillna("")
+                     == fake_updater.up_to_date_sb_table.data[key].fillna("")).all()
 
 
 class TestTableWriter:

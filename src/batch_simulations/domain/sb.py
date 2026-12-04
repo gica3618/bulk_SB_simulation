@@ -76,12 +76,10 @@ class SB:
     def PolCal_is_hardcoded(self):
         return self.get_PolCal().is_hardcoded
 
-    def any_calibrator_hardcoded(self):
-        return any([c.is_hardcoded for c in self.calibrators])
-
-    def any_calibrator_except_PolCal_hardcoded(self):
-        return any([c.is_hardcoded for c in self.calibrators if
-                    c.cal_type!="Polarization"])
+    def any_calibrator_hardcoded(self,exceptions=None):
+        exceptions = [] if exceptions is None else exceptions
+        return any([c.is_hardcoded for c in self.calibrators if c.cal_type
+                    not in exceptions])
 
     def get_DSA_HA_limits(self):
         return DSAPolicy.compute_min_max_HA(sb=self)

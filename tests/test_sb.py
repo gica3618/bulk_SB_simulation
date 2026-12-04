@@ -127,22 +127,19 @@ class TestSB:
         assert sb.any_calibrator_hardcoded()
         sb = self.generate_sb("2025.1.01279.S_general_SB.xml")
         assert not sb.any_calibrator_hardcoded()
-
-    def test_any_calibrator_except_PolCal_hardcoded(self):
-        #SB where Pol and some other calibrators are hardcoded
         sb = self.generate_sb("example_polarisation_2023.1.00013.S.xml")
         assert sb.get_calibrator("Amplitude").is_hardcoded
         assert sb.get_calibrator("Polarization").is_hardcoded
         assert sb.get_calibrator("Bandpass").is_hardcoded
-        assert sb.any_calibrator_except_PolCal_hardcoded()
-        #SB where only PolCal is hardcoded
+        assert sb.any_calibrator_hardcoded(exceptions=["Polarization","Bandpass"])
+        #SB where only PolCal is hardcoded:
         sb = self.generate_sb("example_polarisatoin_2026.1.00697.S.xml")
         for c in sb.calibrators:
             if c.cal_type == "Polarization":
                 assert c.is_hardcoded
             else:
                 assert not c.is_hardcoded
-        assert not sb.any_calibrator_except_PolCal_hardcoded()
+        assert not sb.any_calibrator_hardcoded(exceptions=["Polarization"])
 
     def test_DSA_HA_limits(self):
         sb = self.generate_sb("2025.1.01279.S_general_SB.xml")

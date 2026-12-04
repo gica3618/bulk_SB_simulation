@@ -12,7 +12,8 @@ from pathlib import Path
 import logging
 import numpy as np
 from batch_simulations.infrastructure.table_utils import\
-                   TableWriter,contains_ToO,contains_hardcoded_calibrator
+                   contains_ToO,contains_hardcoded_calibrator,\
+                   MasterTableStateUpdater,TableWriter
 
 
 class HAChangeWriter:
@@ -22,10 +23,18 @@ class HAChangeWriter:
         human_readable_rename_columns[f"HA_{lim}"] = f"HA_{lim}_old"
         human_readable_rename_columns[f"HA_{lim}_recommended"] = f"HA_{lim}_new"
 
-    def __init__(self,campaign_name,master_table):
+    def __init__(self,campaign_name,master_table,up_to_date_sb_table):
         self.campaign_name = campaign_name
         self.master_table = master_table
+        self.up_to_date_sb_table = up_to_date_sb_table
+        self.update_master_table()
         self.initialise_xml()
+
+    def update_master_table(self):
+        state_updater = MasterTableStateUpdater(
+                            up_to_date_sb_table=self.up_to_date_sb_table)
+        self.master_table = state_updater.update_table( 
+                                               master_table=self.master_table)
 
     def initialise_xml(self):
         self.xml_root = ET.Element("BatchActions")
@@ -53,7 +62,8 @@ class HAChangeWriter:
                                    & (table["sb_state_flag"] == "ForCalibrator"))
         is_eligible = is_ready | is_WaitingForCalibrator
         selection = ready_recommended & is_eligible & needs_update
-        if contains_hardcoded_calibrator(table=self.master_table[selection]):
+        if contains_hardcoded_calibrator(table=self.master_table[selection],
+                                         exceptions=["Polarization"]):
             raise RuntimeError("HA limits of SBs with hardcoded calibrators "
                                +"should not be updated")
         if contains_ToO(table=self.master_table[selection]):

@@ -32,6 +32,42 @@ def contains_hardcoded_calibrator(table,exceptions=None):
     return False
 
 
+class MasterTableStateUpdater:
+
+    def __init__(self,up_to_date_sb_table):
+        self.up_to_date_sb_table = up_to_date_sb_table
+
+    def update_table(self,master_table):
+        logging.info("going to generate updated master table")
+        merged = self.merge_with_up_to_date_sb_table(master_table=master_table)
+        merged = self.remove_missing(merged=merged)
+        self.analyse_number_of_updates(merged=merged)
+        for key in ("sb_state","sb_state_flag"):
+            merged[key] = merged[f"{key}_updated"]
+        return merged.drop(columns=["sb_state_updated", "sb_state_flag_updated"])
+
+    def merge_with_up_to_date_sb_table(self,master_table):
+        lookup = self.up_to_date_sb_table.data[["sb_uid", "sb_state", "sb_state_flag"]]
+        return master_table.merge(lookup,on="sb_uid",how="left",
+                                  suffixes=("", "_updated"), validate="one_to_one")
+
+    @staticmethod
+    def remove_missing(merged):
+        missing = merged["sb_state_updated"].isna()
+        missing_uids = merged.loc[missing, "sb_uid"].tolist()
+        logging.info(f"{missing.sum()} SBs are missing in the up-to-date table:")
+        logging.info(str(missing_uids))
+        logging.info("these missing SBs will not be considered for state changes")
+        return merged[~missing]
+
+    @staticmethod
+    def analyse_number_of_updates(merged):
+        old_state = merged["sb_state"] + merged["sb_state_flag"].fillna("")
+        updated_state = merged["sb_state_updated"] + merged["sb_state_flag_updated"].fillna("")
+        was_updated = old_state != updated_state
+        logging.info(f"updated {was_updated.sum()}/{len(old_state)} states")
+
+
 class TableWriter:
 
     column_order = ["code",
