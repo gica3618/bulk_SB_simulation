@@ -238,6 +238,10 @@ class SingleSBSimulationAnalysis:
         if "missing calibrator" in fail_categories:
             self.analyse_missing_calibrator()
 
+        #after new HA limits might have been determined, check scheduability
+        #for the cases without new HA limits:
+        self.check_schedulability()
+
         #finally add general inspection reasons
         self.add_inspection_reasons()
 
@@ -248,6 +252,16 @@ class SingleSBSimulationAnalysis:
                        and self.analysis_result.recommended_HA_limits is None):
             self.analysis_result.inspection_reasons.add(
                                     "extreme HA restrictions imposed by P2G")
+
+    def check_schedulability(self):
+        if self.analysis_result.recommended_HA_limits is None:
+            DSA_HA_limits = self.sb.get_DSA_HA_limits()
+            OT_HA_limits = self.sb.OT_allowed_HA
+            if (ac.leq(OT_HA_limits["max"],DSA_HA_limits["min"])
+                or ac.leq(DSA_HA_limits["max"],OT_HA_limits["min"])):
+                self.analysis_result.inspection_reasons.add(
+                                    "not scheduable with current HA limits")
+                self.analysis_result.suggest_state("WaitingForP2G")
 
     def analyse_missing_calibrator(self):
         #if PolCal is hardcoded, HA updates are permitted
@@ -313,13 +327,13 @@ class SingleSBSimulationAnalysis:
 
     def successful_HA_amount(self):
         HA_widths = self.HA_widths()
-        runnable_HA_widths = [HA_width for HA_width,result in
-                              zip(HA_widths,self.simulation_results)
-                              if result.success]
-        if not runnable_HA_widths:
+        successful_HA_widths = [HA_width for HA_width,result in
+                                zip(HA_widths,self.simulation_results)
+                                if result.success]
+        if not successful_HA_widths:
             return Angle(0*u.hour)
         else:
-            return sum(runnable_HA_widths)
+            return sum(successful_HA_widths)
 
     def successful_HA_range_is_small(self):
         successful_HA_amount = self.successful_HA_amount()

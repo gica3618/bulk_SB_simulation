@@ -357,6 +357,26 @@ class TestSingleSBSimulationAnalysis:
             else:
                 assert fake_analysis.analysis_result.recommended_state is None
 
+    @pytest.mark.parametrize("analyse", [False, True])
+    def test_check_schedulability(self, analyse):
+        OT_allowed_HA = {"min": Angle(-12 * u.hour),"max": Angle(-11 * u.hour)}
+        if analyse:
+            result_codes = ["mising calibrator"] * 3
+            fake_analysis = self.generate_fake_analysis(
+                                            result_codes=result_codes,
+                                            OT_allowed_HA=OT_allowed_HA)
+            fake_analysis.analyse()
+        else:
+            result_codes = ["success"] * 3
+            fake_analysis = self.generate_fake_analysis(
+                                            result_codes=result_codes,
+                                            OT_allowed_HA=OT_allowed_HA)
+            fake_analysis.analysis_result = AnalysisResult()
+            fake_analysis.check_schedulability()
+        assert ("not scheduable with current HA limits" in
+                fake_analysis.analysis_result.inspection_reasons)
+        assert fake_analysis.analysis_result.recommended_state == "WaitingForP2G"
+
     def test_add_inspection_reasons(self):
         HAs = [Angle(-2*u.hour),Angle(0*u.hour),Angle(2*u.hour)]
         for result_codes,should_be_there in zip([["success"]*3,["missing calibrator"]*3],
@@ -478,7 +498,7 @@ class TestSingleSBSimulationAnalysis:
             for hardcoded in (True,False):
                 fake_analysis = self.generate_fake_analysis(
                                      result_codes=["missing calibrator"]*3,
-                                     OT_allowed_HA={"min":Angle(-5*u.hour),"max":Angle(-4*u.hour)},
+                                     OT_allowed_HA={"min":Angle(-3*u.hour),"max":Angle(-2*u.hour)},
                                      is_ToO=is_ToO,hardcoded=hardcoded,
                                      hardcoded_except_PolCal=False)
                 fake_analysis.analyse()
