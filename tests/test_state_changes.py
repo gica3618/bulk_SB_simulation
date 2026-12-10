@@ -48,6 +48,7 @@ def test_update_master_table(monkeypatch):
 
 
 class FakeWriter:
+    is_ToO = Writer.is_ToO
     is_waiting_for_X = Writer.is_waiting_for_X
     is_waiting_for_calibrator = Writer.is_waiting_for_calibrator
     is_waiting_for_trigger = Writer.is_waiting_for_trigger
@@ -55,6 +56,7 @@ class FakeWriter:
     get_selection_for_setting_to_Ready = Writer.get_selection_for_setting_to_Ready
     ready_but_should_be_waiting = Writer.ready_but_should_be_waiting
     should_be_waitingforp2g = Writer.should_be_waitingforp2g
+    waitingforcalibrator_no_state_recommended_not_ToO = Writer.waitingforcalibrator_no_state_recommended_not_ToO
     get_selection_for_setting_to_WaitingForP2G = Writer.get_selection_for_setting_to_WaitingForP2G
     update_master_table = Writer.update_master_table
     @staticmethod
@@ -84,6 +86,14 @@ class TestProTrackStateChangeWriter_Selections:
     full_table = pd.DataFrame([{"sb_state":"Waiting",
                                 "sb_state_flag":"ForCalibrator",
                                 "recommended_state":"Ready"}])
+
+    def test_is_ToO(self):
+        fake_writer = FakeWriter()
+        fake_writer.master_table = pd.DataFrame({"code":["2026.1.00123.S",
+                                                         "2026.1.00123.T",
+                                                         "2026.1.00147.P"]})
+        is_ToO = fake_writer.is_ToO()
+        assert list(is_ToO) == [False,True,False]
 
     def test_is_waiting_for_X(self):
         fake_writer = FakeWriter()
@@ -193,62 +203,97 @@ class TestProTrackStateChangeWriter_Selections:
         selection = fake_writer.should_be_waitingforp2g()
         assert list(selection) == [True]*3 + [False]*2
 
-    def test_get_selection_for_setting_to_WaitingForP2G_for_recommended_Waiting(self):
-        #if recommendation is 'Waiting', then the transition should only happen
-        #for SBs in Ready
+    def test_waitingforcalibrator_no_state_recommended_not_ToO(self):
         fake_writer = FakeWriter()
-        template = {"code":"2025.1.00001.S",
-                    "sb_state":"Ready",
-                    "sb_state_flag":"",
-                    "recommended_state":"Waiting"}
-        #also ToOs should go to WaitingForP2G:
-        ToO = self.generate_row(template=template,code="2013.1.01245.T")
-        already_waiting_for_cal = self.generate_row(template=template,sb_state="Waiting",
-                                                    sb_state_flag="ForCalibrator")
-        already_waiting_for_p2g = self.generate_row(template=template,sb_state="Waiting",
-                                                    sb_state_flag="ForP2G")
-        ready_recommended = self.generate_row(template=template,recommended_state="Ready")
-        waiting_forJAO = self.generate_row(template=template,sb_state="Waiting",
-                                           sb_state_flag="WaitingForJAO")
-        waiting_fortrigger = self.generate_row(template=template,sb_state="Waiting",
-                                        sb_state_flag="WaitingForTrigger")
-        combination = self.generate_row(template=template,sb_state="Waiting",
-                                        sb_state_flag="ForCalibrator",
-                                        recommended_state="Ready")
-        fake_writer.master_table = pd.DataFrame([template,ToO,already_waiting_for_cal,
-                                                 already_waiting_for_p2g,
-                                                 ready_recommended,waiting_forJAO,
-                                                 waiting_fortrigger,combination])
-        selection = fake_writer.get_selection_for_setting_to_WaitingForP2G()
-        assert list(selection) == [True]*2 + [False]*6
+        template = {"code":"2026.1.00235.S",
+                    "sb_state":"Waiting",
+                    "sb_state_flag":"ForCalibrator",
+                    "recommended_state":pd.NA}
+        waiting_for_p2g = self.generate_row(template=template,
+                                            sb_state_flag="ForP2G")
+        ToO = self.generate_row(template=template,code="2026.1.00236.T")
+        with_recommended_state = self.generate_row(template=template,
+                                                  recommended_state="Waiting")
+        fake_writer.master_table = pd.DataFrame([template,ToO,waiting_for_p2g,
+                                                 with_recommended_state])
+        selection = fake_writer.waitingforcalibrator_no_state_recommended_not_ToO()
+        assert list(selection) == [True] + [False]*3
 
-    def test_get_selection_for_setting_to_WaitingForP2G_for_recommended_WaitingForP2G(self):
-        #if recommendation is 'WaitingForP2G', then the transition should happen from
-        #Ready, WaitingForCalibrator and WaitingForTrigger
-        fake_writer = FakeWriter()
-        template = {"code":"2025.1.00001.S",
-                    "sb_state":"Ready",
-                    "sb_state_flag":"",
-                    "recommended_state":"WaitingForP2G"}
-        waitingforcalibrator = self.generate_row(template=template,sb_state="Waiting",
-                                                 sb_state_flag="ForCalibrator")
-        waitingfortrigger = self.generate_row(template=template,
-                                              code="2013.1.01245.T",
-                                              sb_state="Waiting",
-                                              sb_state_flag="ForTrigger")
-        waitingforp2g = self.generate_row(template=template,sb_state="Waiting",
-                                          sb_state_flag="ForP2G")
-        ready_recommended = self.generate_row(template=template,recommended_state="Ready")
-        combination = self.generate_row(template=template,sb_state="Waiting",
-                                        sb_state_flag="ForCalibrator",
-                                        recommended_state="Ready")
-        fake_writer.master_table = pd.DataFrame([template,waitingforcalibrator,
-                                                 waitingfortrigger,
-                                                 waitingforp2g,
-                                                 ready_recommended,
-                                                 combination])
-        selection = fake_writer.get_selection_for_setting_to_WaitingForP2G()
-        assert list(selection) == [True]*3 + [False]*3
+    # def test_get_selection_for_setting_to_WaitingForP2G_for_recommended_Waiting(self):
+    #     #if recommendation is 'Waiting', then the transition should only happen
+    #     #for SBs in Ready
+    #     fake_writer = FakeWriter()
+    #     template = {"code":"2025.1.00001.S",
+    #                 "sb_state":"Ready",
+    #                 "sb_state_flag":"",
+    #                 "recommended_state":"Waiting"}
+    #     #also ToOs should go to WaitingForP2G:
+    #     ToO = self.generate_row(template=template,code="2013.1.01245.T")
+    #     already_waiting_for_cal = self.generate_row(template=template,sb_state="Waiting",
+    #                                                 sb_state_flag="ForCalibrator")
+    #     already_waiting_for_p2g = self.generate_row(template=template,sb_state="Waiting",
+    #                                                 sb_state_flag="ForP2G")
+    #     ready_recommended = self.generate_row(template=template,recommended_state="Ready")
+    #     waiting_forJAO = self.generate_row(template=template,sb_state="Waiting",
+    #                                        sb_state_flag="WaitingForJAO")
+    #     waiting_fortrigger = self.generate_row(template=template,sb_state="Waiting",
+    #                                     sb_state_flag="WaitingForTrigger")
+    #     combination = self.generate_row(template=template,sb_state="Waiting",
+    #                                     sb_state_flag="ForCalibrator",
+    #                                     recommended_state="Ready")
+    #     fake_writer.master_table = pd.DataFrame([template,ToO,already_waiting_for_cal,
+    #                                              already_waiting_for_p2g,
+    #                                              ready_recommended,waiting_forJAO,
+    #                                              waiting_fortrigger,combination])
+    #     selection = fake_writer.get_selection_for_setting_to_WaitingForP2G()
+    #     assert list(selection) == [True]*2 + [False]*6
+
+    # def test_get_selection_for_setting_to_WaitingForP2G_for_recommended_WaitingForP2G(self):
+    #     #if recommendation is 'WaitingForP2G', then the transition should happen from
+    #     #Ready, WaitingForCalibrator and WaitingForTrigger
+    #     fake_writer = FakeWriter()
+    #     template = {"code":"2025.1.00001.S",
+    #                 "sb_state":"Ready",
+    #                 "sb_state_flag":"",
+    #                 "recommended_state":"WaitingForP2G"}
+    #     ToO = self.generate_row(template=template,code="2013.1.01245.T")
+    #     waitingforcalibrator = self.generate_row(template=template,sb_state="Waiting",
+    #                                              sb_state_flag="ForCalibrator")
+    #     waitingfortrigger = self.generate_row(template=template,
+    #                                           code="2013.1.01245.T",
+    #                                           sb_state="Waiting",
+    #                                           sb_state_flag="ForTrigger")
+    #     waitingforp2g = self.generate_row(template=template,sb_state="Waiting",
+    #                                       sb_state_flag="ForP2G")
+    #     ready_recommended = self.generate_row(template=template,recommended_state="Ready")
+    #     combination = self.generate_row(template=template,sb_state="Waiting",
+    #                                     sb_state_flag="ForCalibrator",
+    #                                     recommended_state="Ready")
+    #     fake_writer.master_table = pd.DataFrame([template,ToO,waitingforcalibrator,
+    #                                              waitingfortrigger,
+    #                                              waitingforp2g,
+    #                                              ready_recommended,
+    #                                              combination])
+    #     selection = fake_writer.get_selection_for_setting_to_WaitingForP2G()
+    #     assert list(selection) == [True]*4 + [False]*3
+
+    def test_get_selection_for_setting_to_WaitingForP2G(self):
+        ready_but_should_be_waiting = pd.Series([True, False, False, True])
+        should_be_waitingforp2g = pd.Series([False, True, False, True])
+        waitingforcalibrator_no_state_recommended_not_ToO\
+                                  = pd.Series([False, False, True, True])
+
+        class FakeWriter():
+            ready_but_should_be_waiting = lambda self: ready_but_should_be_waiting
+            should_be_waitingforp2g = lambda self: should_be_waitingforp2g
+            waitingforcalibrator_no_state_recommended_not_ToO\
+                       = lambda self: waitingforcalibrator_no_state_recommended_not_ToO
+            get_selection_for_setting_to_WaitingForP2G = Writer.get_selection_for_setting_to_WaitingForP2G
+    
+        fake = FakeWriter()
+        selection = fake.get_selection_for_setting_to_WaitingForP2G()
+        expected = pd.Series([True, True, True, True])
+        pd.testing.assert_series_equal(selection, expected)
 
 
 class TestProTrackStateChangeWriter_Writing:
@@ -270,8 +315,9 @@ class TestProTrackStateChangeWriter_Writing:
         assert base == expected_base
 
     def test_write_state_change_tables(self):
-        table = pd.DataFrame({"sb_uid":["uid:1","uid:2"],
-                              "sb_state":["Ready","Waiting"]})
+        fill = {"sb_uid": ["uid:1", "uid:2"],
+                "sb_state": ["Ready", "Waiting"]}
+        table = pd.DataFrame(fill,columns=Writer.out_columns)
         selection = table.sb_state == "Ready"
         state_change = {"selection":selection,
                         "targetState":"Waiting",
@@ -281,6 +327,7 @@ class TestProTrackStateChangeWriter_Writing:
             campaign_name = "test"
             master_table = table
             get_table_base = Writer.get_table_base
+            out_columns = Writer.out_columns
             write_state_change_tables = Writer.write_state_change_tables
             @staticmethod
             def write_ProTrack_csv(*args,**kwargs):
@@ -293,8 +340,13 @@ class TestProTrackStateChangeWriter_Writing:
             human_readable_filepath = tmpdirname / Path(f"{base}.csv")
             assert human_readable_filepath.exists()
             human_readable = pd.read_csv(human_readable_filepath)
-            for key in table.columns:
-                assert (human_readable[key] == table[selection][key]).all()
+            for column in fill.keys():
+                assert column in table.columns
+            for column in table.columns:
+                if column in fill.keys():
+                    assert (human_readable[column] == table[selection][column]).all()
+                else:
+                    assert human_readable[column].isna().all()
             PT_filepath = tmpdirname / Path(f"{base}_ProTrack.csv")
             assert PT_filepath.exists()
             PT = pd.read_csv(PT_filepath,header=None)
@@ -332,8 +384,10 @@ class TestProTrackStateChangeWriter_Writing:
     def test_write_tables_for_ProTrack_state_changes(self):
         #just testing if this runs
         table = pd.DataFrame({"sb_uid":["uid:1","uid:2"],
-                              "sb_state":["Ready","Waiting"]})
+                              "sb_state":["Ready","Waiting"]},
+                             columns=Writer.out_columns)
         class Fake:
+            out_columns = Writer.out_columns
             campaign_name = "test"
             master_table = table
             get_table_base = Writer.get_table_base

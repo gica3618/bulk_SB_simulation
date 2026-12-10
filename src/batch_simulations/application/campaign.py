@@ -53,7 +53,8 @@ class CampaignResultFormatter:
                                 "p2g_account","sb_state","sb_state_flag")
     writer = TableWriter()
     p2g_columns = TableWriter.column_order.copy()
-    p2g_columns.remove("traceback_of_unexpected_error")
+    for column in ("project_uid","traceback_of_unexpected_error"):
+        p2g_columns.remove(column)
 
     def __init__(self,campaign):
         self.campaign = campaign

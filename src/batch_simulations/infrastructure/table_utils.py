@@ -142,8 +142,8 @@ class TableWriter:
     def sort_columns(self,columns):
         return sorted(columns, key=lambda x: self.column_order_lookup[x])
 
-    def write_table_to_disk(self,dataframe,filename,output_dir=".",
-                            rename_columns=None):
+    def write_table_to_disk(self,dataframe,filename,columns=None,
+                            rename_columns=None,output_dir="."):
         filepath = Path(output_dir) / filename
         if filepath.exists():
             logging.info(f"{filepath} already exists, I will make a backup")
@@ -151,7 +151,8 @@ class TableWriter:
             backup_filepath = filepath.with_stem(f"{filepath.stem}_backup_{timestamp}")
             filepath.rename(backup_filepath)
             logging.info(f"made a backup at {backup_filepath}")
-        columns = self.sort_columns(dataframe.columns)
+        if columns is None:
+            columns = self.sort_columns(dataframe.columns)
         out = dataframe[columns]
         if rename_columns is not None:
             out = out.rename(columns=rename_columns,errors="raise")

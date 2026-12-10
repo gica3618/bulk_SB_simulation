@@ -197,39 +197,60 @@ class TestTableWriter:
                 writer.write_table_to_disk(dataframe=self.dataframe,filename=filename,
                                            output_dir=tmpdirname)
 
-    def test_write_table_to_disk_overwrite(self):
+    @pytest.mark.parametrize("extension",["xlsx","csv"])
+    def test_write_table_to_disk_overwrite(self,extension):
         writer = TableWriter()
         with tempfile.TemporaryDirectory() as tmpdirname:
-            for extension in ("csv","xlsx"):
-                filename = Path(f"test.{extension}")
-                filepath = tmpdirname / filename
-                filepath.touch()
-                writer.write_table_to_disk(dataframe=self.dataframe,filename=filename,
-                                           output_dir=tmpdirname)
-                backup_filepath = filepath.with_stem(f"{filename.stem}_backup*")
-                assert len(glob.glob(str(backup_filepath))) == 1
+            filename = Path(f"test.{extension}")
+            filepath = tmpdirname / filename
+            filepath.touch()
+            writer.write_table_to_disk(dataframe=self.dataframe,filename=filename,
+                                       output_dir=tmpdirname)
+            backup_filepath = filepath.with_stem(f"{filename.stem}_backup*")
+            assert len(glob.glob(str(backup_filepath))) == 1
 
-    def test_write_table_to_disk_rename(self):
+    @pytest.mark.parametrize("extension",["xlsx","csv"])
+    def test_write_table_columns(self,extension):
+        writer = TableWriter()
+        columns = ["p2g_account","code"]
+        invalid_columns = ["asterix","underlix"]
+        with tempfile.TemporaryDirectory() as tmpdirname:
+            filename = Path(f"test.{extension}")
+            kwargs = {"dataframe":self.dataframe,"filename":filename,
+                      "output_dir":tmpdirname}
+            writer.write_table_to_disk(**kwargs,columns=columns)
+            filepath = tmpdirname/filename
+            assert filepath.exists()
+            if extension == "csv":
+                read = pd.read_csv(filepath)
+            else:
+                assert extension == "xlsx"
+                read = pd.read_excel(filepath)
+            assert all(columns == read.columns)
+            with pytest.raises(KeyError):
+                writer.write_table_to_disk(**kwargs,columns=invalid_columns)
+
+    @pytest.mark.parametrize("extension",["xlsx","csv"])
+    def test_write_table_to_disk_rename(self,extension):
         writer = TableWriter()
         rename_columns = {"code":"the_matrix","p2g_account":"the_account"}
         invalid_rename_columns = {"coded":"rassel"}
         with tempfile.TemporaryDirectory() as tmpdirname:
-            for extension in ("csv","xlsx"):
-                filename = Path(f"test.{extension}")
-                kwargs = {"dataframe":self.dataframe,"filename":filename,
-                          "output_dir":tmpdirname}
-                writer.write_table_to_disk(**kwargs,
-                                           rename_columns=rename_columns)
-                filepath = tmpdirname/filename
-                assert filepath.exists()
-                if extension == "csv":
-                    read = pd.read_csv(filepath)
-                else:
-                    assert extension == "xlsx"
-                    read = pd.read_excel(filepath)
-                for old,new in rename_columns.items():
-                    assert old not in read.columns
-                    assert new in read.columns
-                with pytest.raises(KeyError):
-                    writer.write_table_to_disk(
-                           **kwargs,rename_columns=invalid_rename_columns)
+            filename = Path(f"test.{extension}")
+            kwargs = {"dataframe":self.dataframe,"filename":filename,
+                      "output_dir":tmpdirname}
+            writer.write_table_to_disk(**kwargs,
+                                       rename_columns=rename_columns)
+            filepath = tmpdirname/filename
+            assert filepath.exists()
+            if extension == "csv":
+                read = pd.read_csv(filepath)
+            else:
+                assert extension == "xlsx"
+                read = pd.read_excel(filepath)
+            for old,new in rename_columns.items():
+                assert old not in read.columns
+                assert new in read.columns
+            with pytest.raises(KeyError):
+                writer.write_table_to_disk(
+                       **kwargs,rename_columns=invalid_rename_columns)

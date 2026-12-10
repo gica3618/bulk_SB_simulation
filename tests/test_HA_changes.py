@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 import batch_simulations.application.HA_changes
 from batch_simulations.application.HA_changes import HAChangeWriter
+from batch_simulations.infrastructure.table_utils import TableWriter
 
 
 def test_update_master_table(monkeypatch):
@@ -111,8 +112,9 @@ for test_case in test_cases:
     test_case["data"]["hardcoded_calibrators"] = pd.NA
     test_case["data"]["code"] = "2024.1.00002.S"
 
-master_table = pd.DataFrame([c["data"] for c in test_cases])
-project_uid = "projectuid"
+master_table = pd.DataFrame([c["data"] for c in test_cases],
+                            columns=TableWriter.column_order)
+project_uid = "uid:1"
 master_table["project_uid"] = project_uid
 #need unique SB UIDs because of merge with up_to_date_sb_table
 master_table["sb_uid"] = [f"uid{i}" for i in range(len(master_table))]
@@ -239,14 +241,13 @@ def test_write_human_readable_table():
         filepath = tmpdir / filename
         written_table = pd.read_csv(filepath)
         written_table = written_table.replace({pd.NA: float("nan")}).reset_index(drop=True)
-        expected_table = master_table[expected_selection].replace({pd.NA: float("nan")}).reset_index(drop=True)
+        expected_table = master_table[writer.human_readable_columns]
+        expected_table = expected_table[expected_selection]\
+                              .replace({pd.NA: float("nan")}).reset_index(drop=True)
         expected_table = expected_table.rename(
                             columns=HAChangeWriter.human_readable_rename_columns)
-        pd.testing.assert_frame_equal(
-            written_table,
-            expected_table,
-            check_like=True,
-            check_dtype=False)
+        pd.testing.assert_frame_equal(written_table,expected_table,
+                                      check_like=True,check_dtype=False)
 
 def test_write_HA_update_outputs():
     #just checking if it runs

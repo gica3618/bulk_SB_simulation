@@ -18,6 +18,10 @@ from batch_simulations.infrastructure.table_utils import\
 
 class HAChangeWriter:
 
+    human_readable_columns = ["code", "sbname", "sb_uid", "p2g_account", "sb_state",
+                              "sb_state_flag", "HA_min_DSA","HA_max_DSA","note_to_AoD",
+                              "hardcoded_calibrators","simulations", "HA_min", "HA_max",
+                              "HA_min_recommended","HA_max_recommended"]
     human_readable_rename_columns = {}
     for lim in ("min","max"):
         human_readable_rename_columns[f"HA_{lim}"] = f"HA_{lim}_old"
@@ -107,9 +111,10 @@ class HAChangeWriter:
         human_readable = self.master_table[selection]
         writer = TableWriter()
         filename = self.get_output_base() + ".csv"
-        writer.write_table_to_disk(dataframe=human_readable,filename=filename,
-                                   output_dir=output_dir,
-                                   rename_columns=self.human_readable_rename_columns)
+        writer.write_table_to_disk(
+              dataframe=human_readable,columns=self.human_readable_columns,
+              rename_columns=self.human_readable_rename_columns,
+              filename=filename,output_dir=output_dir)
 
     def write_HA_update_outputs(self,output_dir="."):
         logging.info("going to write HA change tables")
