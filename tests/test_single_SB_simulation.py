@@ -313,12 +313,12 @@ class TestSingleSBSimulationAnalysis:
                            == {"min":Angle(-12*u.hour),"max":Angle(12*u.hour)}
             assert fake_analysis.analysis_result.inspection_reasons == set()
             #case where a calibrator (except PolCal) is hardcoded, or ToO:
-            for hardcoded_except_PolCal,is_ToO in itertools.product([True,False],[True,False]):
-                if not hardcoded_except_PolCal and not is_ToO:
+            for hardcoded,is_ToO in itertools.product([True,False],[True,False]):
+                if not hardcoded and not is_ToO:
                     continue
                 fake_analysis = self.generate_fake_analysis(
                                             result_codes=result_codes,
-                                            hardcoded_except_PolCal=hardcoded_except_PolCal,
+                                            hardcoded=hardcoded,
                                             is_ToO=is_ToO)
                 fake_analysis.analyse()
                 assert fake_analysis.analysis_result.recommended_state is None

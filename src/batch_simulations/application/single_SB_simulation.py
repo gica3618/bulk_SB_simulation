@@ -210,12 +210,11 @@ class SingleSBSimulationAnalysis:
         fail_categories = set(fail_categories)
         
         #case without failures, or only "unobservable" type failures
-        #if PolCal is hardcoded, I allow suggesting Ready, but if any other calibrator
-        #is hardcoded, I do not allow it
+        #if any calibrator is hardcoded, I do not allow suggesting Ready
         #also, I never recommend Ready for ToOs; often the coordinates are not determined yet,
         #so simulation results are unreliable
         if (fail_categories.issubset(set(["unobservable"]))
-                     and not self.sb.any_calibrator_hardcoded(exceptions=["Polarization"])
+                     and not self.sb.any_calibrator_hardcoded()
                      and not self.sb.is_ToO()):
             self.analysis_result.recommended_HA_limits = {"min":Angle(-12*u.hour),
                                                           "max":Angle(12*u.hour)}
